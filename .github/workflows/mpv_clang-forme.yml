@@ -1,0 +1,161 @@
+name: mpv clang (x86_64_v3 only)
+
+defaults:
+  run:
+    shell: bash
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: 'Run custom command before building'
+        required: false
+        type: string
+      mpv_tarball:
+        description: 'Build latest mpv tarball (release version)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build_mpv:
+    name: Building mpv (x86_64_v3)
+    runs-on: ubuntu-latest
+    container:
+      image: docker://ghcr.io/shinchiro/archlinux:latest
+    env:
+      BIT: x86_64_v3
+    outputs:
+      mpv_ver: ${{ steps.build_mpv_step.outputs.mpv_ver }}
+    steps:
+      - name: Init variable
+        run: |
+          echo "arch=x86_64" >> $GITHUB_ENV
+          echo "x86_64_level=-v3" >> $GITHUB_ENV
+          echo "x86_64_v3_ARCH=-DGCC_ARCH=x86-64-v3" >> $GITHUB_ENV
+
+      - name: Setup git config
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global pull.rebase true
+          git config --global rebase.autoStash true
+          git config --global fetch.prune true
+          git config --global --add safe.directory $PWD
+
+      - uses: actions/checkout@main
+        with:
+          ref: master
+
+      - name: Loading clang sysroot cache
+        uses: actions/cache/restore@main
+        with:
+          path: clang_root
+          key: ${{ secrets.CACHE_VERSION }}-clang_root-${{ github.run_id }}
+          restore-keys: |
+            ${{ secrets.CACHE_VERSION }}-clang_root
+
+      - name: Loading repository cache
+        uses: actions/cache/restore@main
+        with:
+          path: src_packages
+          key: ${{ secrets.CACHE_VERSION }}-repository-${{ github.run_id }}
+          restore-keys: |
+            ${{ secrets.CACHE_VERSION }}-repository
+
+      - name: Loading x86_64_v3 toolchain cache
+        uses: actions/cache/restore@main
+        with:
+          path: build_x86_64_v3
+          key: ${{ secrets.CACHE_VERSION }}-clang-x86_64_v3_toolchain-${{ github.run_id }}
+          restore-keys: |
+            ${{ secrets.CACHE_VERSION }}-clang-x86_64_v3_toolchain
+
+      - name: Running custom command
+        if: ${{ github.event.inputs.command != '' }}
+        continue-on-error: true
+        run: ${{ github.event.inputs.command }}
+
+      - name: Configuring CMake & Downloading source
+        run: |
+          cmake -DTARGET_ARCH=x86_64-w64-mingw32 -DCOMPILER_TOOLCHAIN=clang ${{ env.x86_64_v3_ARCH }} -DCMAKE_INSTALL_PREFIX=$PWD/clang_root -DMINGW_INSTALL_PREFIX=$PWD/build_x86_64_v3/x86_64_v3-w64-mingw32 -DSINGLE_SOURCE_LOCATION=$PWD/src_packages -DRUSTUP_LOCATION=$PWD/clang_root/install_rustup -DENABLE_CCACHE=ON -DCLANG_PACKAGES_LTO=ON -G Ninja --fresh -B build_x86_64_v3 -S $PWD
+          ninja -C build_x86_64_v3 download || true
+
+      - name: Building mpv
+        id: build_mpv_step
+        env:
+          MPV_TARBALL: ${{ github.event.inputs.mpv_tarball }}
+        run: |
+          ninja -C build_x86_64_v3 update
+          $MPV_TARBALL && ninja -C build_x86_64_v3 mpv-release || ninja -C build_x86_64_v3 mpv
+          $MPV_TARBALL && echo "mpv_ver=$(cat build_x86_64_v3/packages/mpv-release-prefix/VERSION)" >> $GITHUB_OUTPUT || echo "mpv_ver=UNKNOWN" >> $GITHUB_OUTPUT
+
+      - name: Packaging mpv
+        run: |
+          mkdir -p release_x86_64_v3
+          ninja -C build_x86_64_v3 mpv-packaging
+          mv build_x86_64_v3/mpv*.7z release_x86_64_v3
+
+      - name: Copying ffmpeg
+        run: |
+          hash=$(git -C src_packages/ffmpeg rev-parse --short HEAD)
+          7z a -m0=lzma2 -mx=9 -ms=on release_x86_64_v3/ffmpeg-x86_64-v3-git-$hash.7z ./build_x86_64_v3/x86_64_v3-w64-mingw32/bin/ffmpeg.exe
+
+      - name: Collecting logs
+        if: always()
+        run: |
+          mkdir -p build_x86_64_v3_logs
+          cp -fr $(find build_x86_64_v3 -type f -iname "*-*.log" -or -wholename "*/ffbuild/config.log") build_x86_64_v3_logs || true
+          7z a -m0=lzma2 -mx=9 -ms=on logs.7z build*logs
+
+      - name: Uploading logs
+        uses: actions/upload-artifact@master
+        if: always()
+        with:
+          name: mpv-x86_64_v3-logs
+          path: logs.7z
+          retention-days: 1
+
+      - name: Uploading x86_64_v3 build
+        uses: actions/upload-artifact@master
+        with:
+          name: mpv-x86_64_v3
+          path: release_x86_64_v3/mpv-x86_64*
+
+      - name: Uploading x86_64_v3 debug
+        uses: actions/upload-artifact@master
+        with:
+          name: mpv-x86_64_v3-debug
+          path: release_x86_64_v3/mpv-debug-x86_64*
+
+      - name: Cleaning build directory
+        if: always()
+        run: |
+          rm -rf build_x86_64_v3/mpv*
+          rm -rf release_x86_64_v3/mpv-debug*.7z
+
+      - name: Cleaning rust toolchain directory
+        if: always()
+        run: |
+          ninja -C build_x86_64_v3 cargo-clean
+
+      - name: Saving clang sysroot cache
+        uses: actions/cache/save@main
+        if: always()
+        with:
+          path: clang_root
+          key: ${{ secrets.CACHE_VERSION }}-clang_root-${{ github.run_id }}
+
+      - name: Saving repository cache
+        uses: actions/cache/save@main
+        if: always()
+        with:
+          path: src_packages
+          key: ${{ secrets.CACHE_VERSION }}-repository-${{ github.run_id }}
+
+      - name: Saving x86_64_v3 toolchain cache
+        uses: actions/cache/save@main
+        if: always()
+        with:
+          path: build_x86_64_v3
+          key: ${{ secrets.CACHE_VERSION }}-clang-x86_64_v3_toolchain-${{ github.run_id }}
