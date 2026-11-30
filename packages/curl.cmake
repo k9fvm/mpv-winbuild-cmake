@@ -11,6 +11,7 @@ ExternalProject_Add(curl
         zlib
         zstd
     GIT_REPOSITORY https://github.com/curl/curl.git
+    GIT_TAG 2643f5e133e833f10649d13a322aedb8929bd8c6
     SOURCE_DIR ${SOURCE_LOCATION}
     GIT_CLONE_FLAGS "--filter=tree:0"
     GIT_CLONE_POST_COMMAND "sparse-checkout set --no-cone /* !tests !docs"
