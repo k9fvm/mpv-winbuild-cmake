@@ -155,5 +155,5 @@ jobs:
         run: |
           curl -H "Authorization: Bearer $GH_TOKEN" -X POST \
             -H "Accept: application/vnd.github.v3+json" \
-            https://api.github.com/repos/${{ github.repository }}/actions/workflows/mpv_clang.yml/dispatches \
+            https://api.github.com/repos/${{ github.repository }}/actions/workflows/mpv_clang-forme.yml/dispatches \
             -d '{"ref":"master","inputs":{"mpv_tarball":"false"}}'
