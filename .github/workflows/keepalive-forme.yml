@@ -1,0 +1,49 @@
+name: Cache Keepalive
+
+defaults:
+  run:
+    shell: bash
+
+on:
+  schedule:
+    # 每周一和周四 UTC 00:00（北京时间 08:00）
+    # 最大间隔 4 天，远小于 7 天窗口，留足安全余量
+    - cron: '0 0 * * 1,4'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    name: Touch caches
+    runs-on: ubuntu-latest
+    steps:
+      - name: Touch clang_root
+        uses: actions/cache/restore@main
+        with:
+          path: clang_root
+          key: ${{ secrets.CACHE_VERSION }}-clang_root-keepalive
+          restore-keys: ${{ secrets.CACHE_VERSION }}-clang_root
+          lookup-only: true
+
+      - name: Touch build_x86_64
+        uses: actions/cache/restore@main
+        with:
+          path: build_x86_64
+          key: ${{ secrets.CACHE_VERSION }}-clang-x86_64_toolchain-keepalive
+          restore-keys: ${{ secrets.CACHE_VERSION }}-clang-x86_64_toolchain
+          lookup-only: true
+
+      - name: Touch build_x86_64_v3
+        uses: actions/cache/restore@main
+        with:
+          path: build_x86_64_v3
+          key: ${{ secrets.CACHE_VERSION }}-clang-x86_64_v3_toolchain-keepalive
+          restore-keys: ${{ secrets.CACHE_VERSION }}-clang-x86_64_v3_toolchain
+          lookup-only: true
+
+      - name: Touch src_packages
+        uses: actions/cache/restore@main
+        with:
+          path: src_packages
+          key: ${{ secrets.CACHE_VERSION }}-repository-keepalive
+          restore-keys: ${{ secrets.CACHE_VERSION }}-repository
+          lookup-only: true
