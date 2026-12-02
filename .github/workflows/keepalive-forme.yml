@@ -8,7 +8,7 @@ on:
   schedule:
     # 每周一和周四 UTC 00:00（北京时间 08:00）
     # 最大间隔 4 天，远小于 7 天窗口，留足安全余量
-    - cron: '0 0 * * 1,4'
+    - cron: '22 4 * * 1,4'
   workflow_dispatch:
 
 jobs:
